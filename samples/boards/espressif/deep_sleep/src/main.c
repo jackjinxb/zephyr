@@ -6,7 +6,6 @@
 #include <zephyr/kernel.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/retained_mem.h>
-#include <zephyr/pm/device.h>
 #include <zephyr/sys/poweroff.h>
 #include <esp_sleep.h>
 
@@ -14,10 +13,10 @@
 
 #define RETAINED_MEM_CONST 0x01234567
 
-#define WAKE_GPIOS DT_ALIAS(wakeup_gpios)
+#define WAKE_GPIOS DT_ALIAS(wakeup_pins)
 
 #if !DT_NODE_HAS_STATUS_OKAY(WAKE_GPIOS)
-#error "Unsupported: wakeup-gpios node/alias not defined"
+#error "Unsupported: wakeup-pins node/alias not defined"
 #endif
 
 #define BUILD_GPIO_SPEC(node_id, prop, idx) GPIO_DT_SPEC_GET_BY_IDX(node_id, prop, idx),
@@ -25,15 +24,14 @@
 static const struct gpio_dt_spec wake_gpios[] = {
 	DT_FOREACH_PROP_ELEM(WAKE_GPIOS, gpios, BUILD_GPIO_SPEC)};
 
-void dev_enable_wakeup(const struct device *dev)
+static esp_sleep_wakeup_cause_t get_wakeup_cause(void)
 {
-	if (!device_is_ready(dev)) {
-		printk("%s: device not ready\n", dev->name);
-	}
+	uint32_t causes = esp_sleep_get_wakeup_causes();
 
-	if (!pm_device_wakeup_enable(dev, true)) {
-		printk("%s: could not enable wakeup source\n", dev->name);
+	if (causes == 0) {
+		return ESP_SLEEP_WAKEUP_UNDEFINED;
 	}
+	return (esp_sleep_wakeup_cause_t)__builtin_ctz(causes);
 }
 
 static void print_counter(__maybe_unused esp_sleep_wakeup_cause_t sleep_wakeup_cause)
@@ -105,13 +103,7 @@ static void print_counter(__maybe_unused esp_sleep_wakeup_cause_t sleep_wakeup_c
 
 int main(void)
 {
-	for (int i = 0; i < ARRAY_SIZE(wake_gpios); i++) {
-		const struct device *dev_gpio = wake_gpios[i].port;
-
-		dev_enable_wakeup(dev_gpio);
-	}
-
-	esp_sleep_wakeup_cause_t sleep_wakeup_cause = esp_sleep_get_wakeup_cause();
+	esp_sleep_wakeup_cause_t sleep_wakeup_cause = get_wakeup_cause();
 
 	print_counter(sleep_wakeup_cause);
 

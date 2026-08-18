@@ -147,7 +147,7 @@ static void lsm6dsv16x_config_fifo(const struct device *dev, struct trigger_conf
 	lsm6dsv16x_sflp_game_rotation_set(ctx, PROPERTY_ENABLE);
 
 	/*
-	 * Temporarly set Accel and gyro odr same as sensor fusion LP in order to
+	 * Temporarily set Accel and gyro odr same as sensor fusion LP in order to
 	 * make the SFLP gbias setting effective. Then restore it to saved values.
 	 */
 	switch (sflp_odr) {
@@ -191,6 +191,20 @@ static void lsm6dsv16x_config_fifo(const struct device *dev, struct trigger_conf
 	/* restore accel/gyro odr to saved values */
 	lsm6dsv16x_accel_set_odr_raw(dev, lsm6dsv16x->accel_freq);
 	lsm6dsv16x_gyro_set_odr_raw(dev, lsm6dsv16x->gyro_freq);
+
+#if defined(CONFIG_LSM6DSV16X_SENSORHUB)
+	lsm6dsv16x_fifo_sh_batch_slave_set(ctx, 1, PROPERTY_ENABLE);
+	lsm6dsv16x_fifo_sh_batch_slave_set(ctx, 2, PROPERTY_ENABLE);
+
+	/* Configure Sensor Hub data rate */
+	lsm6dsv16x_sh_data_rate_set(ctx, LSM6DSV16X_SH_60Hz);
+
+	/* Configure Sensor Hub to read two slave. */
+	lsm6dsv16x_sh_slave_connected_set(ctx, LSM6DSV16X_SLV_0_1_2);
+
+	/* Enable I2C Master. */
+	lsm6dsv16x_sh_master_set(ctx, PROPERTY_ENABLE);
+#endif /* CONFIG_LSM6DSV16X_SENSORHUB */
 
 	/* Set pin interrupt (fifo_th could be on or off) */
 	if ((config->drdy_pin == 1) || (ON_I3C_BUS(config) && (!I3C_INT_PIN(config)))) {
@@ -324,7 +338,7 @@ static void lsm6dsv16x_read_fifo_cb(struct rtio *r, const struct rtio_sqe *sqe,
 	bool has_fifo_ths_trig = fifo_ths_cfg != NULL && fifo_th == 1;
 	bool has_fifo_full_trig = fifo_full_cfg != NULL && fifo_full == 1;
 
-	/* check if no theshold/full fifo interrupt or spurious interrupts */
+	/* check if no threshold/full fifo interrupt or spurious interrupts */
 	if (!has_fifo_ths_trig && !has_fifo_full_trig) {
 		/* complete operation with no error */
 		rtio_iodev_sqe_ok(sqe->userdata, 0);
@@ -418,8 +432,9 @@ static void lsm6dsv16x_read_fifo_cb(struct rtio *r, const struct rtio_sqe *sqe,
 	}
 
 	uint8_t *buf, *read_buf;
-	uint32_t buf_len, buf_avail;
-	uint32_t req_len = LSM6DSV16X_FIFO_SIZE(fifo_count) + sizeof(struct lsm6dsv16x_fifo_data);
+	uint32_t buf_len;
+	uint32_t fifo_read_size = LSM6DSV16X_FIFO_SIZE(fifo_count);
+	uint32_t req_len = fifo_read_size + sizeof(struct lsm6dsv16x_fifo_data);
 
 	if (rtio_sqe_rx_buf(lsm6dsv16x->streaming_sqe, req_len, req_len, &buf, &buf_len) != 0) {
 		LOG_ERR("Failed to get buffer");
@@ -452,7 +467,6 @@ static void lsm6dsv16x_read_fifo_cb(struct rtio *r, const struct rtio_sqe *sqe,
 
 	memcpy(buf, &hdr, sizeof(hdr));
 	read_buf = buf + sizeof(hdr);
-	buf_avail = buf_len - sizeof(hdr);
 
 	uint8_t reg_addr = lsm6dsv16x_bus_reg(lsm6dsv16x->bus_type, LSM6DSV16X_FIFO_DATA_OUT_TAG);
 	struct rtio_regs fifo_regs;
@@ -460,7 +474,7 @@ static void lsm6dsv16x_read_fifo_cb(struct rtio *r, const struct rtio_sqe *sqe,
 		{
 			reg_addr,
 			read_buf,
-			buf_avail,
+			fifo_read_size,
 		},
 	};
 

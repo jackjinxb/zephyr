@@ -35,8 +35,11 @@ supported:
   - rtc
   - sdhc
   - spi
+  - tsi
   - usb_device
   - usbd
   - video
   - watchdog
+  - edac
+  - crc
 vendor: nxp

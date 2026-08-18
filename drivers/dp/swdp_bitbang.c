@@ -579,7 +579,7 @@ static int sw_port_on(const struct device *dev)
 	}
 
 	if (config->reset.port) {
-		ret = gpio_pin_configure_dt(&config->reset, GPIO_OUTPUT_ACTIVE);
+		ret = gpio_pin_configure_dt(&config->reset, GPIO_OUTPUT_INACTIVE);
 		if (ret) {
 			return ret;
 		}
@@ -592,6 +592,8 @@ static int sw_port_off(const struct device *dev)
 {
 	const struct sw_config *config = dev->config;
 	int ret;
+	const gpio_flags_t off_flags = IS_ENABLED(CONFIG_SWDP_BITBANG_NO_DISCONNECT) ?
+		GPIO_INPUT : GPIO_DISCONNECTED;
 
 	/* If there is a transceiver connected to IO, pins should always be driven. */
 	if (config->dnoe.port) {
@@ -613,13 +615,13 @@ static int sw_port_off(const struct device *dev)
 		}
 	} else {
 		if (config->dout.port) {
-			ret = gpio_pin_configure_dt(&config->dout, GPIO_DISCONNECTED);
+			ret = gpio_pin_configure_dt(&config->dout, off_flags);
 			if (ret) {
 				return ret;
 			}
 		}
 
-		ret = gpio_pin_configure_dt(&config->dio, GPIO_DISCONNECTED);
+		ret = gpio_pin_configure_dt(&config->dio, off_flags);
 		if (ret) {
 			return ret;
 		}
@@ -638,7 +640,7 @@ static int sw_port_off(const struct device *dev)
 		}
 
 	} else {
-		ret = gpio_pin_configure_dt(&config->clk, GPIO_DISCONNECTED);
+		ret = gpio_pin_configure_dt(&config->clk, off_flags);
 		if (ret) {
 			return ret;
 		}
@@ -647,8 +649,8 @@ static int sw_port_off(const struct device *dev)
 	if (config->reset.port) {
 		ret = gpio_pin_configure_dt(&config->reset,
 					    config->keep_reset_deast
-						    ? GPIO_OUTPUT_ACTIVE
-						    : GPIO_DISCONNECTED);
+						    ? GPIO_OUTPUT_INACTIVE
+						    : off_flags);
 		if (ret) {
 			return ret;
 		}

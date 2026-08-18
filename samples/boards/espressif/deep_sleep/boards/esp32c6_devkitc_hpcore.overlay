@@ -6,7 +6,7 @@
 
 / {
 	aliases {
-		wakeup-gpios = &wakeup_pins;
+		wakeup-pins = &wakeup_pins;
 	};
 
 	gpio_keys {
@@ -17,9 +17,4 @@
 				<&gpio0 4 (GPIO_PULL_DOWN | GPIO_ACTIVE_HIGH | GPIO_INT_WAKEUP)>;
 		};
 	};
-};
-
-&gpio0 {
-	/* Configure device as wakeup source */
-	wakeup-source;
 };

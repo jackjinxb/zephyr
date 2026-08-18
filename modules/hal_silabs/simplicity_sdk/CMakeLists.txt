@@ -52,11 +52,13 @@ if(CONFIG_SOC_GECKO_HAS_RADIO)
 
   zephyr_compile_definitions(
     SL_RAIL_UTIL_PA_CONFIG_HEADER="sl_rail_util_pa_config.h"
+    SL_CATALOG_SL_RAIL_UTIL_RF_PATH_SWITCH_PRESENT=1
   )
 
   zephyr_include_directories(
     ${RADIO_DIR}/rail_lib/common
     ${RADIO_DIR}/rail_lib/plugin/sl_rail_util_compatible_pa
+    ${RADIO_DIR}/rail_lib/plugin/sl_rail_util_rf_path_switch
     ${BLUETOOTH_DIR}/bgstack/ll/inc
   )
 
@@ -96,14 +98,16 @@ if(CONFIG_SOC_GECKO_HAS_RADIO)
     zephyr_library_sources(src/sl_btctrl_hci_reset_shim.c)
     zephyr_include_directories(config/ll)
 
-    # link mbedTLS
-    if(CONFIG_MBEDTLS)
-      zephyr_link_libraries(mbedTLS)
-    endif()
+    zephyr_link_libraries_ifdef(CONFIG_MBEDTLS_BUILTIN mbedtls_iface)
   endif()
 
   if(CONFIG_SOC_GECKO_USE_RAIL)
     # rail
+    zephyr_library_sources(
+      ${RADIO_DIR}/rail_lib/plugin/sl_rail_util_rf_path_switch/sl_rail_util_rf_path_switch.c
+      ${RADIO_DIR}/rail_lib/plugin/sl_rail_util_sequencer/sl_rail_util_sequencer.c
+    )
+
     # PA curve for the modules comes from their config archive - omit the compilation of the SoC curves on modules
     zephyr_library_sources_ifdef(CONFIG_SILABS_DEVICE_IS_MODULE
       ${RADIO_DIR}/rail_lib/plugin/pa-conversions/pa_conversions_efr32.c
@@ -148,6 +152,20 @@ if(CONFIG_SOC_GECKO_HAS_RADIO)
     zephyr_library_sources_ifdef(CONFIG_SOC_GECKO_CUSTOM_RADIO_PHY
       ${RADIO_DIR}/rail_lib/plugin/sl_rail_util_protocol/sl_rail_util_protocol.c
     )
+    zephyr_include_directories_ifdef(CONFIG_IEEE802154_SILABS_EFR32
+      ${RADIO_DIR}/rail_lib/protocol/ieee802154
+    )
+  endif()
+
+  if(CONFIG_IEEE802154_SILABS_EFR32 AND NOT CONFIG_BUILD_ONLY_NO_BLOBS)
+    set(SL_OPENTHREAD_PAL_PREBUILT protocol/openthread/build/gcc/cortex-m33/cmake/sl-openthread-library/Release/libsl_openthread.a)
+    if(NOT EXISTS "${BLOBS_DIR}/${SL_OPENTHREAD_PAL_PREBUILT}")
+      message(FATAL_ERROR
+        "IEEE802154_SILABS_EFR32 requires the OpenThread PAL prebuilt library at:\n"
+        "  ${BLOBS_DIR}/${SL_OPENTHREAD_PAL_PREBUILT}\n"
+        "Install the hal_silabs module blobs or use CONFIG_BUILD_ONLY_NO_BLOBS for stubbed builds.")
+    endif()
+    add_prebuilt_library(libsl_openthread ${SL_OPENTHREAD_PAL_PREBUILT})
   endif()
 endif()
 
@@ -329,6 +347,8 @@ if(CONFIG_SILABS_SISDK_I2C)
   )
 endif()
 
+# GPCRC
+zephyr_library_sources_ifdef(CONFIG_SILABS_SISDK_GPCRC     ${PERIPHERAL_DIR}/src/sl_hal_gpcrc.c)
 zephyr_library_sources_ifdef(CONFIG_SILABS_SISDK_LETIMER   ${PERIPHERAL_DIR}/src/sl_hal_letimer.c)
 zephyr_library_sources_ifdef(CONFIG_SILABS_SISDK_VDAC      ${PERIPHERAL_DIR}/src/sl_hal_vdac.c)
 

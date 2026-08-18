@@ -6,7 +6,6 @@
 
 #include <zephyr/device.h>
 #include <zephyr/pm/device.h>
-#include <zephyr/pm/device_runtime.h>
 #include <zephyr/sys/iterable_sections.h>
 
 #include <zephyr/logging/log.h>
@@ -23,6 +22,12 @@ static const enum pm_device_state action_expected_state[] = {
 	[PM_DEVICE_ACTION_RESUME] = PM_DEVICE_STATE_SUSPENDED,
 	[PM_DEVICE_ACTION_TURN_OFF] = PM_DEVICE_STATE_SUSPENDED,
 	[PM_DEVICE_ACTION_TURN_ON] = PM_DEVICE_STATE_OFF,
+};
+
+enum pm_device_deps_region {
+	PM_DEVICE_DEPS_REGION_REQUIRES  = 0,
+	PM_DEVICE_DEPS_REGION_SUPPORTS  = 1,
+	PM_DEVICE_DEPS_REGION_SUPPORTED = 2,
 };
 
 const char *pm_device_state_str(enum pm_device_state state)
@@ -124,7 +129,7 @@ static int power_domain_add_or_remove(const struct device *dev,
 	 * supported section of handles array and replace it
 	 * with the device handle.
 	 */
-	while (region != 2) {
+	while (region != PM_DEVICE_DEPS_REGION_SUPPORTED) {
 		if (*rv == Z_DEVICE_DEPS_SEP) {
 			region++;
 		}

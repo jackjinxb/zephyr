@@ -5,11 +5,14 @@
  */
 
 #include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
 #include <zephyr/storage/flash_map.h>
 
-#include "bootloader_flash_priv.h"
-#include "ulp_lp_core.h"
+#include <bootloader_flash_priv.h>
+#include <ulp_lp_core.h>
 #include <esp_sleep.h>
+
+LOG_MODULE_REGISTER(lp_core_loader, CONFIG_KERNEL_LOG_LEVEL);
 
 void IRAM_ATTR lp_core_image_init(void)
 {
@@ -17,14 +20,20 @@ void IRAM_ATTR lp_core_image_init(void)
 	 * Skip LP core loading on deep sleep wakeup - LP core is already
 	 * running and LP RAM contents are preserved.
 	 */
-	if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_ULP) {
+	if (esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_ULP)) {
 		return;
 	}
 
-	const uint32_t lpcore_img_off = FIXED_PARTITION_OFFSET(slot0_lpcore_partition);
+	const uint32_t lpcore_img_off = PARTITION_OFFSET(slot0_lpcore_partition);
 	const uint32_t lpcore_img_size = CONFIG_ESP32_ULP_COPROC_RESERVE_MEM;
 
 	const uint8_t *data = (const uint8_t *)bootloader_mmap(lpcore_img_off, lpcore_img_size);
+
+	if (*(const uint32_t *)data == 0xffffffff) {
+		LOG_ERR("LP core partition at 0x%x is erased; LP image not flashed",
+			lpcore_img_off);
+		return;
+	}
 
 	if (ulp_lp_core_load_binary(data, lpcore_img_size) != 0) {
 		return;
@@ -42,7 +51,6 @@ void IRAM_ATTR lp_core_image_init(void)
 #elif IS_ENABLED(CONFIG_ESP32_ULP_LP_CORE_WAKEUP_SOURCE_LP_IO)
 	wakeup_source |= ULP_LP_CORE_WAKEUP_SOURCE_LP_IO;
 #endif
-
 	ulp_lp_core_cfg_t cfg = {
 		.wakeup_source = wakeup_source,
 #if IS_ENABLED(CONFIG_ESP32_ULP_LP_CORE_WAKEUP_SOURCE_LP_TIMER)

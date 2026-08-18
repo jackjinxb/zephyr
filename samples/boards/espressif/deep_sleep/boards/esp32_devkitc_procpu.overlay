@@ -6,7 +6,7 @@
 
 / {
 	aliases {
-		wakeup-gpios = &wakeup_pins;
+		wakeup-pins = &wakeup_pins;
 		retainedmemdevice = &retainedmem0;
 	};
 
@@ -30,11 +30,6 @@
 			status = "okay";
 		};
 	};
-};
-
-&gpio0 {
-	/* Configure device as wakeup source */
-	wakeup-source;
 };
 
 &rtc_slow_ram {

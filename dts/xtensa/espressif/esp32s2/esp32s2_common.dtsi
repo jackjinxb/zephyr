@@ -39,6 +39,7 @@
 			clock-source = <ESP32_CPU_CLK_SRC_PLL>;
 			clock-frequency = <DT_FREQ_M(240)>;
 			xtal-freq = <DT_FREQ_M(40)>;
+			d-cache-line-size = <4>;
 		};
 
 		power-states {
@@ -107,9 +108,9 @@
 			zephyr,memory-region = "DCACHE0";
 		};
 
-		dcache1: dcache1@3f500000 {
+		dcache1: dcache1@3f800000 {
 			compatible = "zephyr,memory-region";
-			reg = <0x3f500000 DT_SIZE_K(10752)>;
+			reg = <0x3f800000 DT_SIZE_M(4)>;
 			zephyr,memory-region = "DCACHE1";
 
 			psram0: psram0 {
@@ -128,6 +129,12 @@
 			compatible = "zephyr,memory-region", "mmio-sram";
 			reg = <0x50000000 DT_SIZE_K(8)>;
 			zephyr,memory-region = "RTC_SLOW_RAM";
+		};
+
+		instr_mem: memory@40020000 {
+			compatible = "zephyr,memory-region";
+			reg = <0x40020000 DT_SIZE_K(320)>;
+			zephyr,memory-region = "IRAM";
 		};
 
 		icache0: icache0@40080000 {
@@ -169,12 +176,15 @@
 
 			#address-cells = <1>;
 			#size-cells = <1>;
+			ranges;
 
 			flash0: flash@0 {
 				compatible = "soc-nv-flash";
 				erase-block-size = <4096>;
 				write-block-size = <4>;
-				/* Flash size is specified in SOC/SIP dtsi */
+				#address-cells = <1>;
+				#size-cells = <1>;
+				/* reg and ranges are specified in SOC/SIP dtsi */
 			};
 		};
 

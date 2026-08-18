@@ -1,7 +1,7 @@
 /* Copyright (c) 2024 Silicon Laboratories Inc.
  * SPDX-License-Identifier: Apache-2.0
  *
- * Poor man driver for 917 clocks. 917 includes High Performace (HP) clock
+ * Poor man driver for 917 clocks. 917 includes High Performance (HP) clock
  * (@46000000), Ultra Lower Power (ULP) clock (@24041400) and ULP VBAT (@24048000)
  *
  */
@@ -187,8 +187,13 @@ static int siwx91x_clock_get_rate(const struct device *dev, clock_control_subsys
 		*rate = RSI_CLK_GetBaseClock(M4_UART1);
 		return 0;
 	case SIWX91X_CLK_PWM:
-		/* PWM peripheral operates at the system clock frequency */
-		*rate = CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC;
+		/*
+		 * PWM peripheral runs from the M4 core clock domain.
+		 * Do not use CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC here because it may be
+		 * 32.768 kHz when the sleeptimer system timer is selected, which breaks
+		 * pwm_set() nsec-to-cycles conversion.
+		 */
+		*rate = SystemCoreClock;
 		return 0;
 	case SIWX91X_CLK_WATCHDOG:
 		*rate = LF_FSM_CLOCK_FREQUENCY;

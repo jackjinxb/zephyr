@@ -6,6 +6,7 @@
 
 #include <soc.h>
 #include <soc/rtc_cntl_reg.h>
+#include <soc/interrupts.h>
 #include <soc/timer_group_reg.h>
 #include <zephyr/drivers/interrupt_controller/intc_esp32.h>
 #include <xtensa/config/core-isa.h>
@@ -28,7 +29,7 @@
 #include <hal/wdt_hal.h>
 #include <hal/cpu_hal.h>
 #include <soc/gpio_periph.h>
-#include "esp_cpu.h"
+#include <esp_cpu.h>
 #include <esp_err.h>
 #include <esp_timer.h>
 #include <esp_app_format.h>

@@ -15,7 +15,7 @@
 
 #include <zephyr/drivers/interrupt_controller/intc_esp32.h>
 #include <zephyr/drivers/timer/system_timer.h>
-#include <zephyr/sys_clock.h>
+#include <zephyr/sys/clock.h>
 #include <soc.h>
 #include <zephyr/init.h>
 #include <zephyr/spinlock.h>
@@ -97,11 +97,14 @@ static void IRAM_ATTR sys_timer_isr(void *arg)
 	sys_clock_announce(dticks);
 }
 
-void sys_clock_set_timeout(int32_t ticks, bool idle)
+void sys_clock_set_timeout(uint32_t ticks, bool idle)
 {
 #if defined(CONFIG_TICKLESS_KERNEL)
-	ticks = ticks == K_TICKS_FOREVER ? MAX_TICKS : ticks;
-	ticks = CLAMP(ticks - 1, 0, (int32_t)MAX_TICKS);
+	if (systimer_hal.dev == NULL) {
+		return;
+	}
+
+	ticks = CLAMP(ticks, 1, MAX_TICKS) - 1;
 
 	k_spinlock_key_t key = k_spin_lock(&lock);
 	uint64_t now = get_systimer_alarm();
@@ -123,15 +126,13 @@ void sys_clock_set_timeout(int32_t ticks, bool idle)
 	set_systimer_alarm(cyc + last_count);
 
 #if defined(CONFIG_PM)
-	if (idle && ticks != K_TICKS_FOREVER) {
+	if (idle) {
 		uint64_t timeout_us =
 			((uint64_t)ticks * USEC_PER_SEC) / CONFIG_SYS_CLOCK_TICKS_PER_SEC;
 
 		lptim_pre_idle = esp32_lptim_hook_on_lpm_entry(timeout_us);
 		systimer_pre_idle = get_systimer_alarm();
 		timeout_idle = true;
-	} else {
-		timeout_idle = false;
 	}
 #else
 	ARG_UNUSED(idle);
@@ -147,6 +148,10 @@ uint32_t sys_clock_elapsed(void)
 		return 0;
 	}
 
+	if (systimer_hal.dev == NULL) {
+		return 0;
+	}
+
 	k_spinlock_key_t key = k_spin_lock(&lock);
 	uint32_t ret = ((uint32_t)get_systimer_alarm() - (uint32_t)last_count) / CYC_PER_TICK;
 
@@ -156,11 +161,17 @@ uint32_t sys_clock_elapsed(void)
 
 uint32_t sys_clock_cycle_get_32(void)
 {
+	if (systimer_hal.dev == NULL) {
+		return 0;
+	}
 	return (uint32_t)get_systimer_alarm();
 }
 
 uint64_t sys_clock_cycle_get_64(void)
 {
+	if (systimer_hal.dev == NULL) {
+		return 0;
+	}
 	return get_systimer_alarm();
 }
 
@@ -233,6 +244,9 @@ static int sys_clock_driver_init(void)
 
 	systimer_hal_enable_counter(&systimer_hal, SYSTIMER_COUNTER_OS_TICK);
 	systimer_hal_counter_can_stall_by_cpu(&systimer_hal, SYSTIMER_COUNTER_OS_TICK, 0, true);
+#if defined(CONFIG_SMP)
+	systimer_hal_counter_can_stall_by_cpu(&systimer_hal, SYSTIMER_COUNTER_OS_TICK, 1, true);
+#endif
 	last_count = get_systimer_alarm();
 	set_systimer_alarm(last_count + CYC_PER_TICK);
 	return 0;

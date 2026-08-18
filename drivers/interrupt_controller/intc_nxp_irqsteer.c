@@ -291,7 +291,7 @@ struct irqsteer_config {
 	int irqs_num;
 	/* There is one output irq for each group of 64 inputs. */
 	int num_masters;
-	/* Totol register number of MASK/SET/STATUS */
+	/* Total register number of MASK/SET/STATUS */
 	int reg_num;
 	struct irqsteer_dispatcher *dispatchers;
 };
@@ -549,7 +549,7 @@ static void irqstr_request_l1_irq_unlocked(uint32_t irq,
 		if (disp) {
 			ret = pm_device_runtime_get(disp->dev);
 			if (ret < 0) {
-				LOG_ERR("failed to enable PM resources: %d", ret);
+				LOG_ERR_PM_DEVICE_RUNTIME_GET(disp->dev, ret);
 				return;
 			}
 		}
@@ -581,7 +581,7 @@ static void irqstr_release_l1_irq_unlocked(uint32_t irq,
 		if (disp) {
 			ret = pm_device_runtime_put(disp->dev);
 			if (ret < 0) {
-				LOG_ERR("failed to disable PM resources: %d", ret);
+				LOG_ERR_PM_DEVICE_RUNTIME_PUT(disp->dev, ret);
 				return;
 			}
 		}

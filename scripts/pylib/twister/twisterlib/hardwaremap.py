@@ -6,6 +6,7 @@
 # pylint: disable=unexpected-keyword-arg
 from __future__ import annotations
 
+import argparse
 import logging
 import os
 import platform
@@ -17,7 +18,7 @@ from pathlib import Path
 import scl
 import yaml
 from natsort import natsorted
-from twisterlib.constants import ZEPHYR_BASE
+from twisterlib import ZEPHYR_BASE
 from twisterlib.hardwaredata import HardwareData
 
 try:
@@ -108,6 +109,7 @@ class HardwareMap:
         'NXP',
         'NXP Semiconductors',
         'Microchip Technology Inc.',
+        'Microchip Technology Incorporated',
         'FTDI',
         'Digilent',
         'Microsoft',
@@ -132,12 +134,20 @@ class HardwareMap:
         'dediprog': [
             'TTL232R-3V3',
             'MCP2200 USB Serial Port Emulator'
+        ],
+        'mplab_ipe': [
+            'MPLAB* PKoB 4',
+            'MPLAB* PICKit 5',
+            'MPLAB* PICKit Basic',
+            'MPLAB* SNAP ICD',
+            'MPLAB* ICD 5',
+            'MPLAB* ICE',
         ]
     }
 
-    def __init__(self, env=None):
+    def __init__(self, options: argparse.Namespace):
         self.duts: list[DUT] = []
-        self.options = env.options
+        self.options = options
 
     def discover(self):
 
@@ -339,6 +349,9 @@ class HardwareMap:
 
                 if d.product is None:
                     d.product = 'unknown'
+
+                if 'MPLAB' in d.product:
+                    d.product = 'MPLAB-TOOL'
 
                 s_dev = DUT(platform="unknown",
                                         id=d.serial_number,

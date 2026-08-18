@@ -9,7 +9,7 @@
 		/* On ESP32-C2, only GPIO0~5 can be used
 		 * as wake-up sources
 		 */
-		wakeup-gpios = &wakeup_pins;
+		wakeup-pins = &wakeup_pins;
 	};
 
 	gpio_keys {
@@ -20,9 +20,4 @@
 				<&gpio0 1 (GPIO_PULL_DOWN | GPIO_ACTIVE_HIGH | GPIO_INT_WAKEUP)>;
 		};
 	};
-};
-
-&gpio0 {
-	/* Configure device as wakeup source */
-	wakeup-source;
 };

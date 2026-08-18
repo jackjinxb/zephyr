@@ -107,6 +107,12 @@ extern void z_arm_interrupt_init(void);
  * in the interrupt's priority argument). If CONFIG_ZERO_LATENCY_LEVELS is
  * greater 1 it has the priority level assigned by the argument.
  * The interrupt will run even if irq_lock() is active. Be careful!
+ *
+ * This also applies when system power management keeps interrupts locked across
+ * PM resume: because such an interrupt runs above the interrupt-lock level, it
+ * is outside the locked-resume ordering. It must be PM-wake-safe, or the
+ * interrupt source must be masked or disabled while the system state does not
+ * allow the ISR to execute.
  */
 #define IRQ_ZERO_LATENCY	BIT(0)
 
@@ -190,10 +196,12 @@ static inline void arch_isr_direct_footer(int maybe_swap)
 
 #define ARCH_ISR_DIAG_OFF \
 	TOOLCHAIN_DISABLE_CLANG_WARNING(TOOLCHAIN_WARNING_EXTRA) \
+	TOOLCHAIN_DISABLE_CLANG_WARNING(TOOLCHAIN_WARNING_ARM_INTERRUPT_VFP_CLOBBER) \
 	TOOLCHAIN_DISABLE_GCC_WARNING(TOOLCHAIN_WARNING_ATTRIBUTES) \
 	TOOLCHAIN_DISABLE_IAR_WARNING(TOOLCHAIN_WARNING_ATTRIBUTES)
 #define ARCH_ISR_DIAG_ON \
 	TOOLCHAIN_ENABLE_CLANG_WARNING(TOOLCHAIN_WARNING_EXTRA) \
+	TOOLCHAIN_ENABLE_CLANG_WARNING(TOOLCHAIN_WARNING_ARM_INTERRUPT_VFP_CLOBBER) \
 	TOOLCHAIN_ENABLE_GCC_WARNING(TOOLCHAIN_WARNING_ATTRIBUTES) \
 	TOOLCHAIN_ENABLE_IAR_WARNING(TOOLCHAIN_WARNING_ATTRIBUTES)
 

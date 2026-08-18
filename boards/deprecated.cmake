@@ -70,3 +70,21 @@ set(ubx_evk_iris_w1_fidelex/rw612_DEPRECATED
 set(it51xxx_evb_DEPRECATED
     it515xx_evb/it51526aw
 )
+set(weact_stm32h5_core_DEPRECATED
+    weact_stm32h562_core
+)
+set(ai_m62_12f_DEPRECATED
+    ai_m62_12f_kit
+)
+set(ai_wb2_12f_DEPRECATED
+    ai_wb2_12f_kit
+)
+set(bl54l15u_dvk/nrf54l15/cpuapp_DEPRECATED
+    bl54l15_dvk/nrf54l15/cpuapp
+)
+set(bl54l15u_dvk/nrf54l15/cpuflpr_DEPRECATED
+    bl54l15_dvk/nrf54l15/cpuflpr
+)
+set(elemrv/elemrv_n_DEPRECATED
+    elemrv_flask_n
+)

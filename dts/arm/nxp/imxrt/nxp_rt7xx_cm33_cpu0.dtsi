@@ -5,6 +5,7 @@
  */
 
 #include "nxp_rt7xx_common.dtsi"
+#include <zephyr/dt-bindings/clock-monitor/nxp-freqme.h>
 #include <zephyr/dt-bindings/mipi_dsi/mipi_dsi.h>
 #include <zephyr/dt-bindings/misc/nxp_rtxxx_dsp_ctrl.h>
 
@@ -67,13 +68,6 @@
 			reg = <0x50185000 0x1000>, <0x18000000 DT_SIZE_M(128)>;
 		};
 	};
-
-	/* USB PLL */
-	usbclk: usbpll-clock {
-		compatible = "fixed-clock";
-		clock-frequency = <DT_FREQ_M(24)>;
-		#clock-cells = <0>;
-	};
 };
 
 &peripheral {
@@ -89,23 +83,137 @@
 	rstctl0: reset-controller@0 {
 		compatible = "nxp,rstctl";
 		reg = <0x0 0x1000>;
+		offset-base = <0>;
 		#reset-cells = <1>;
 	};
 
 	rtc0: rtc@68000 {
 		compatible = "nxp,irtc";
 		reg = <0x68000 0x1000>;
-		interrupts = <26 0>, <27 0>;
+		interrupts = <26 0>;
 		clock-frequency = <32768>;
 		prescaler = <1>;
 		alarms-count = <1>;
 		status = "disabled";
+
+		irtc_wake: wake-timer {
+			compatible = "nxp,irtc-wake-timer";
+			interrupts = <27 0>;
+			osc-div;
+			wakeup-source;
+			wakeup-ctrls = <&sleepcon0 27>;
+			status = "disabled";
+		};
 	};
 
 	clkctl0: clock-controller@1000 {
 		compatible = "nxp,lpc-syscon";
 		reg = <0x1000 0x1000>;
 		#clock-cells = <1>;
+	};
+
+	/*
+	 * SLEEPCON0 (VDD2_COMP) is the wakeup controller for CPU0. It is an
+	 * always-present on-chip controller, so it is enabled by default;
+	 * CONFIG_WUC gates whether the driver is actually built.
+	 */
+	sleepcon0: wakeup-controller@3000 {
+		compatible = "nxp,sleepcon-wuc";
+		reg = <0x3000 0x1000>;
+		interrupts = <136 0>;
+		#wakeup-ctrl-cells = <1>;
+		status = "okay";
+	};
+
+	inputmux0: inputmux@26000 {
+		compatible = "nxp,inputmux";
+		reg = <0x26000 0x1000>;
+		status = "disabled";
+		#mux-control-cells = <1>;
+		#mux-state-cells = <2>;
+	};
+
+	freqme0: freqme@23000 {
+		compatible = "nxp,freqme";
+		reg = <0x23000 0x10>;
+		interrupts = <124 0>;
+		clocks = <&clkctl0 MCUX_FREQME_CLK>;
+		status = "disabled";
+
+		reference-sources {
+			ref-osc {
+				default-source;
+				mux-states = <&inputmux0 0 NXP_FREQME_RT7XX_REF_OSC_CLK>;
+				clocks = <&clkctl0 MCUX_EXT_CLK>;
+			};
+
+			ref-fro1 {
+				mux-states = <&inputmux0 0 NXP_FREQME_RT7XX_REF_FRO1>;
+				clocks = <&clkctl0 MCUX_FRO_HF_CLK>;
+			};
+
+			ref-fro1-div8 {
+				mux-states = <&inputmux0 0 NXP_FREQME_RT7XX_REF_FRO1_DIV8>;
+				clock-frequency = <24000000>;
+			};
+
+			ref-osc32k {
+				mux-states = <&inputmux0 0 NXP_FREQME_RT7XX_REF_OSC32K>;
+				clock-frequency = <32768>;
+			};
+		};
+
+		target-sources {
+			/*
+			 * Targets without a clocks / clock-frequency provider are
+			 * MEASURE only (no WINDOW auto-derive): LPOSC and FRO0 have no
+			 * fixed nominal rate here; GPIO_A / GPIO_B are GPIO clock
+			 * domains.
+			 */
+			tar-fro1 {
+				default-source;
+				mux-states = <&inputmux0 0 NXP_FREQME_RT7XX_TAR_FRO1>;
+				clocks = <&clkctl0 MCUX_FRO_HF_CLK>;
+			};
+
+			tar-osc {
+				mux-states = <&inputmux0 0 NXP_FREQME_RT7XX_TAR_OSC_CLK>;
+				clocks = <&clkctl0 MCUX_EXT_CLK>;
+			};
+
+			tar-fro1-div8 {
+				mux-states = <&inputmux0 0 NXP_FREQME_RT7XX_TAR_FRO1_DIV8>;
+				clock-frequency = <24000000>;
+			};
+
+			tar-lposc {
+				mux-states = <&inputmux0 0 NXP_FREQME_RT7XX_TAR_LPOSC>;
+			};
+
+			tar-osc32k {
+				mux-states = <&inputmux0 0 NXP_FREQME_RT7XX_TAR_OSC32K>;
+				clock-frequency = <32768>;
+			};
+
+			tar-fro0 {
+				mux-states = <&inputmux0 0 NXP_FREQME_RT7XX_TAR_FRO0>;
+			};
+
+			tar-fro2 {
+				mux-states = <&inputmux0 0 NXP_FREQME_RT7XX_TAR_FRO2>;
+				clock-frequency = <300000000>;
+			};
+
+			tar-gpio-a {
+				mux-states = <&inputmux0 0
+					      NXP_FREQME_RT7XX_TAR_GPIO_A_CLK>;
+			};
+
+			tar-gpio-b {
+				mux-states = <&inputmux0 0
+					      NXP_FREQME_RT7XX_TAR_GPIO_B_CLK>;
+			};
+		};
 	};
 
 	ctimer0: timer@28000 {
@@ -174,7 +282,9 @@
 		nxp,version = <4>;
 		dma-channels = <16>;
 		dma-requests = <105>;
+		clocks = <&clkctl0 MCUX_EDMA0_CLK>;
 		reg = <0x140000 0x1000>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 5)>;
 		interrupts = <59 0>, <60 0>, <61 0>, <62 0>,
 			     <63 0>, <64 0>, <65 0>, <66 0>,
 			     <67 0>, <68 0>, <69 0>, <70 0>,
@@ -189,7 +299,9 @@
 		nxp,version = <4>;
 		dma-channels = <16>;
 		dma-requests = <105>;
+		clocks = <&clkctl0 MCUX_EDMA1_CLK>;
 		reg = <0x160000 0x1000>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 6)>;
 		interrupts = <75 0>, <76 0>, <77 0>, <78 0>,
 			     <79 0>, <80 0>, <81 0>, <82 0>,
 			     <83 0>, <84 0>, <85 0>, <86 0>,
@@ -208,6 +320,8 @@
 	iocon: pinctrl@4000 {
 		compatible = "nxp,lpc-iocon";
 		reg = <0x4000 0x1000>;
+		clocks = <&clkctl0 MCUX_IOCON0_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(0, 6)>;
 		status = "okay";
 	};
 
@@ -216,6 +330,8 @@
 		status = "disabled";
 		reg = <0x100000 0x1000>, <0x4000 0x80>;
 		reg-names = "gpio", "iopctl_pio";
+		clocks = <&clkctl0 MCUX_GPIO0_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 18)>;
 		interrupts = <91 0>, <92 0>;
 		gpio-controller;
 		#gpio-cells = <2>;
@@ -227,6 +343,8 @@
 		status = "disabled";
 		reg = <0x102000 0x1000>, <0x4080 0x80>;
 		reg-names = "gpio", "iopctl_pio";
+		clocks = <&clkctl0 MCUX_GPIO1_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 19)>;
 		interrupts = <93 0>, <94 0>;
 		gpio-controller;
 		#gpio-cells = <2>;
@@ -238,6 +356,8 @@
 		status = "disabled";
 		reg = <0x104000 0x1000>, <0x4100 0x80>;
 		reg-names = "gpio", "iopctl_pio";
+		clocks = <&clkctl0 MCUX_GPIO2_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 20)>;
 		interrupts = <95 0>, <96 0>;
 		gpio-controller;
 		#gpio-cells = <2>;
@@ -249,6 +369,8 @@
 		status = "disabled";
 		reg = <0x106000 0x1000>, <0x4180 0x80>;
 		reg-names = "gpio", "iopctl_pio";
+		clocks = <&clkctl0 MCUX_GPIO3_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 21)>;
 		interrupts = <97 0>, <98 0>;
 		gpio-controller;
 		#gpio-cells = <2>;
@@ -260,6 +382,8 @@
 		status = "disabled";
 		reg = <0x108000 0x1000>, <0xa5000 0x80>;
 		reg-names = "gpio", "iopctl_pio";
+		clocks = <&clkctl0 MCUX_GPIO4_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 22)>;
 		interrupts = <99 0>, <100 0>;
 		gpio-controller;
 		#gpio-cells = <2>;
@@ -271,6 +395,8 @@
 		status = "disabled";
 		reg = <0x10a000 0x1000>, <0xa5080 0x80>;
 		reg-names = "gpio", "iopctl_pio";
+		clocks = <&clkctl0 MCUX_GPIO5_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 23)>;
 		interrupts = <101 0>, <102 0>;
 		gpio-controller;
 		#gpio-cells = <2>;
@@ -282,6 +408,8 @@
 		status = "disabled";
 		reg = <0x10c000 0x1000>, <0xa5100 0x80>;
 		reg-names = "gpio", "iopctl_pio";
+		clocks = <&clkctl0 MCUX_GPIO6_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 24)>;
 		interrupts = <103 0>, <104 0>;
 		gpio-controller;
 		#gpio-cells = <2>;
@@ -293,6 +421,8 @@
 		status = "disabled";
 		reg = <0x10e000 0x1000>, <0xa5180 0x80>;
 		reg-names = "gpio", "iopctl_pio";
+		clocks = <&clkctl0 MCUX_GPIO7_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 25)>;
 		interrupts = <105 0>, <106 0>;
 		gpio-controller;
 		#gpio-cells = <2>;
@@ -303,6 +433,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x110000 0x1000>;
 		interrupts = <7 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 30)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -342,6 +473,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x111000 0x1000>;
 		interrupts = <8 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(2, 31)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -381,6 +513,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x112000 0x1000>;
 		interrupts = <9 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 0)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -420,6 +553,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x113000 0x1000>;
 		interrupts = <10 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 1)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -459,6 +593,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x171000 0x1000>;
 		interrupts = <11 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 2)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -498,6 +633,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x172000 0x1000>;
 		interrupts = <12 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 3)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -537,6 +673,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x173000 0x1000>;
 		interrupts = <35 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 4)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -576,6 +713,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x174000 0x1000>;
 		interrupts = <36 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 5)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -615,6 +753,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x199000 0x1000>;
 		interrupts = <47 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 6)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -654,6 +793,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x19a000 0x1000>;
 		interrupts = <48 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 7)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -693,6 +833,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x19b000 0x1000>;
 		interrupts = <49 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 8)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -732,6 +873,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x19c000 0x1000>;
 		interrupts = <50 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 9)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -771,6 +913,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x19d000 0x1000>;
 		interrupts = <51 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 10)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -810,6 +953,7 @@
 		compatible = "nxp,lp-flexcomm";
 		reg = <0x19e000 0x1000>;
 		interrupts = <52 0>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 11)>;
 		status = "disabled";
 
 		/* Empty ranges property implies parent and child address space is identical */
@@ -875,12 +1019,44 @@
 		status = "disabled";
 	};
 
+	micfil: micfil@20e000 {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		compatible = "nxp,micfil";
+		reg = <0x20e000 0x1000>;
+
+		interrupts = <18 0>;
+		clocks = <&clkctl0 MCUX_MICFIL_CLK>;
+		quality-mode = <1>;
+		cic-decimation-rate = <16>;
+		fifo-watermark = <7>;
+		sample-rate = <16000>;
+
+		status = "disabled";
+
+		channel0: micfil-channel@0 {
+			reg = <0>;
+			dc-remover-cutoff-freq = <2>;
+			decimation-filter-gain = <4>;
+			status = "disabled";
+		};
+
+		channel1: micfil-channel@1 {
+			reg = <1>;
+			dc-remover-cutoff-freq = <2>;
+			decimation-filter-gain = <4>;
+			status = "disabled";
+		};
+	};
+
 	/* LPFlexcomm14/16 only support LPSPI function  */
 	lpspi14: spi@484000 {
 		compatible = "nxp,lpspi";
 		reg = <0x484000 0x1000>;
 		interrupts = <13 0>;
 		clocks = <&clkctl4 MCUX_LPSPI14_CLK>;
+		resets = <&rstctl4 NXP_SYSCON_RESET(10, 13)>;
 		#address-cells = <1>;
 		#size-cells = <0>;
 		tx-fifo-size = <8>;
@@ -896,6 +1072,7 @@
 		#address-cells = <1>;
 		#size-cells = <0>;
 		clocks = <&clkctl4 MCUX_LPI2C15_CLK>;
+		resets = <&rstctl3 NXP_SYSCON_RESET(9, 18)>;
 		status = "disabled";
 	};
 
@@ -905,6 +1082,7 @@
 		reg = <0x405000 0x1000>;
 		interrupts = <53 0>;
 		clocks = <&clkctl4 MCUX_LPSPI16_CLK>;
+		resets = <&rstctl4 NXP_SYSCON_RESET(10, 14)>;
 		#address-cells = <1>;
 		#size-cells = <0>;
 		tx-fifo-size = <8>;
@@ -917,8 +1095,19 @@
 		reg = <0x418000 0x1000>;
 		interrupts = <40 0>;
 		interrupt-names = "usb_otg";
-		clocks = <&usbclk>;
+		clocks = <&clkctl4 MCUX_USB0_CLK>, <&clkctl4 MCUX_USBPHY_REF_CLK>;
+		clock-rates = <DT_FREQ_M(24) DT_FREQ_M(24)>;
 		num-bidir-endpoints = <8>;
+		status = "disabled";
+	};
+
+	usbh0: usbh@418000 {
+		compatible = "nxp,uhc-ehci";
+		reg = <0x418000 0x1000>;
+		interrupts = <40 0>;
+		interrupt-names = "usb_otg";
+		clocks = <&clkctl4 MCUX_USB0_CLK>, <&clkctl4 MCUX_USBPHY_REF_CLK>;
+		clock-rates = <DT_FREQ_M(24) DT_FREQ_M(24)>;
 		status = "disabled";
 	};
 
@@ -927,8 +1116,19 @@
 		reg = <0x419000 0x1000>;
 		interrupts = <41 0>;
 		interrupt-names = "usb_otg";
-		clocks = <&usbclk>;
+		clocks = <&clkctl4 MCUX_USB1_CLK>;
+		clock-rates = <DT_FREQ_M(24)>;
 		num-bidir-endpoints = <8>;
+		status = "disabled";
+	};
+
+	usbh1: usbh@419000 {
+		compatible = "nxp,uhc-ehci";
+		reg = <0x419000 0x1000>;
+		interrupts = <41 0>;
+		interrupt-names = "usb_otg";
+		clocks = <&clkctl4 MCUX_USB1_CLK>;
+		clock-rates = <DT_FREQ_M(24)>;
 		status = "disabled";
 	};
 
@@ -944,6 +1144,7 @@
 		status = "disabled";
 		interrupts = <37 0>;
 		clocks = <&clkctl4 MCUX_USDHC1_CLK>;
+		resets = <&rstctl4 NXP_SYSCON_RESET(11, 4)>;
 		max-current-330 = <1020>;
 		max-current-180 = <1020>;
 		max-bus-freq = <DT_FREQ_M(208)>;
@@ -956,6 +1157,7 @@
 		status = "disabled";
 		interrupts = <38 0>;
 		clocks = <&clkctl4 MCUX_USDHC2_CLK>;
+		resets = <&rstctl4 NXP_SYSCON_RESET(11, 5)>;
 		max-current-330 = <1020>;
 		max-current-180 = <1020>;
 		max-bus-freq = <DT_FREQ_M(208)>;
@@ -1016,6 +1218,7 @@
 	wwdt0: watchdog@e000 {
 		compatible = "nxp,lpc-wwdt";
 		reg = <0xe000 0x1000>;
+		clocks = <&clkctl0 MCUX_WWDT0_CLK>;
 		interrupts = <42 0>;
 		status = "disabled";
 		clk-divider = <1>;
@@ -1024,6 +1227,7 @@
 	wwdt1: watchdog@2e000 {
 		compatible = "nxp,lpc-wwdt";
 		reg = <0x2e000 0x1000>;
+		clocks = <&clkctl0 MCUX_WWDT1_CLK>;
 		interrupts = <43 0>;
 		status = "disabled";
 		clk-divider = <1>;
@@ -1036,6 +1240,7 @@
 		#pinmux-cells = <2>;
 		reg = <0x152000 0x1000>;
 		clocks = <&clkctl0 MCUX_SAI0_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 13)>;
 		pinmuxes = <&syscon0 0x240 0x1>;
 		interrupts = <115 0>;
 		dmas = <&edma0 0 81>, <&edma0 1 82>;
@@ -1053,6 +1258,7 @@
 		#pinmux-cells = <2>;
 		reg = <0x153000 0x1000>;
 		clocks = <&clkctl0 MCUX_SAI1_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 14)>;
 		pinmuxes = <&syscon0 0x240 0x1>;
 		interrupts = <116 0>;
 		dmas = <&edma0 0 83>, <&edma0 0 84>;
@@ -1070,6 +1276,7 @@
 		#pinmux-cells = <2>;
 		reg = <0x154000 0x1000>;
 		clocks = <&clkctl0 MCUX_SAI2_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 15)>;
 		pinmuxes = <&syscon0 0x240 0x1>;
 		interrupts = <117 0>;
 		dmas = <&edma0 0 85>, <&edma0 0 86>;
@@ -1094,7 +1301,11 @@
 		compatible = "nxp,mipi-dbi-dcnano-lcdif";
 		reg = <0x480000 0x1000>;
 		interrupts = <56 0>;
+		resets = <&rstctl4 NXP_SYSCON_RESET(10, 3)>;
+		clocks = <&clkctl4 MCUX_LCDIF_CLK>;
 		status = "disabled";
+		#address-cells = <1>;
+		#size-cells = <0>;
 	};
 
 	mipi_dsi: dsi@417000 {
@@ -1115,11 +1326,33 @@
 		compatible = "nxp,kinetis-acmp";
 		reg = <0x20b000 0x1000>;
 		interrupts = <17 0>;
+		resets = <&rstctl3 NXP_SYSCON_RESET(9, 8)>;
+		clocks = <&clkctl3 MCUX_ACMP0_CLK>;
 		status = "disabled";
+	};
+
+	ocotp: ocotp@18000 {
+		compatible = "nxp,rt7xx-ocotp";
+		reg = <0x18000 0x7a0>;
+		status = "disabled";
+
+		nvmem-layout {
+			compatible = "fixed-layout";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			tsens_cal: tsens-cal@134 {
+				reg = <0x134 0x4>;
+				#nvmem-cell-cells = <0>;
+				read-only;
+			};
+		};
 	};
 
 	pmc_tmpsns: pmc-tmpsns {
 		compatible = "nxp,pmc-tmpsns";
+		nvmem-cells = <&tsens_cal>;
+		nvmem-cell-names = "tsens-cal";
 		status = "disabled";
 	};
 
@@ -1132,8 +1365,17 @@
 		compatible = "nxp,sema42";
 		reg = <0x18a000 0x1000>;
 		clocks = <&clkctl0 MCUX_SEMA42_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 30)>;
 		#hwlock-cells = <1>;
 		num-locks = <64>;
+		status = "disabled";
+	};
+
+	crc: crc@151000 {
+		compatible = "nxp,crc";
+		reg = <0x151000 0x1000>;
+		clocks = <&clkctl0 MCUX_CRC_CLK>;
+		resets = <&rstctl0 NXP_SYSCON_RESET(3, 18)>;
 		status = "disabled";
 	};
 };
